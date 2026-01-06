@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kibrit Çöpü Bulmacası</title>
+    <style>
+        :root {
+            --bg-color: #2c3e50;
+            --wood-color: #d35400; /* Kibrit gövdesi */
+            --head-color: #c0392b; /* Kibrit ucu */
+            --shadow-color: rgba(0, 0, 0, 0.3);
+            --empty-slot: #34495e;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            user-select: none;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px black;
+        }
+
+        .instruction {
+            margin-bottom: 30px;
+            color: #bdc3c7;
+            font-size: 1.1rem;
+            text-align: center;
+            max-width: 600px;
+        }
+
+        /* Oyun Alanı */
+        .game-board {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            padding: 40px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        /* Rakam Yapısı (7 Segment) */
+        .digit {
+            position: relative;
+            width: 80px;
+            height: 140px;
+            margin: 0 10px;
+        }
+
+        /* İşleçler (+, -, =) */
+        .operator {
+            position: relative;
+            width: 60px;
+            height: 140px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Kibrit Çöpü Tasarımı */
+        .matchstick {
+            position: absolute;
+            background-color: var(--wood-color);
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 2px 2px 5px var(--shadow-color);
+            z-index: 10;
+        }
+
+        .matchstick:hover {
+            filter: brightness(1.2);
+            transform: scale(1.05);
+        }
+
+        /* Kibrit Ucu (Yanıcı Kısım) */
+        .matchstick::after {
+            content: '';
+            position: absolute;
+            background-color: var(--head-color);
+            border-radius: 50%;
+        }
+
+        /* Yatay ve Dikey Çöpler */
+        .h-stick {
+            width: 60px;
+            height: 8px;
+            left: 10px;
+        }
+        .h-stick::after {
+            width: 12px;
+            height: 12px;
+            top: -2px;
+            right: -4px; /* Uç sağda */
+        }
+
+        .v-stick {
+            width: 8px;
+            height: 60px;
+        }
+        .v-stick::after {
+            width: 12px;
+            height: 12px;
+            top: -4px; /* Uç üstte */
+            left: -2px;
+        }
+
+        /* Segment Pozisyonları (7 Segment Mantığı) */
+        /* 0
+           1   2
+             3
+           4   5
+             6
+        */
+        .pos-0 { top: 0; } /* Üst */
+        .pos-1 { top: 5px; left: 0; } /* Sol Üst */
+        .pos-2 { top: 5px; right: 0; } /* Sağ Üst */
+        .pos-3 { top: 66px; } /* Orta */
+        .pos-4 { bottom: 5px; left: 0; } /* Sol Alt */
+        .pos-5 { bottom: 5px; right: 0; } /* Sağ Alt */
+        .pos-6 { bottom: 0; } /* Alt */
+
+        /* Operatör Pozisyonları */
+        .op-h { /* Eksi veya Eşittir çizgileri */
+            position: absolute;
+            width: 50px;
+            height: 8px;
+            background-color: var(--wood-color);
+            border-radius: 5px;
+        }
+        .op-v { /* Artı dikey çizgisi */
+            position: absolute;
+            width: 8px;
+            height: 50px;
+            background-color: var(--wood-color);
+            border-radius: 5px;
+        }
+        
+        /* Gölge/Boş Yer (Placeholder) */
+        .placeholder {
+            background-color: var(--empty-slot);
+            box-shadow: inset 1px 1px 3px rgba(0,0,0,0.5);
+            cursor: pointer;
+            z-index: 1;
+        }
+        .placeholder::after { display: none; } /* Gölgede uç olmaz */
+        .placeholder:hover { background-color: #4b6584; }
+
+        /* Oyun Durumu */
+        .status-panel {
+            margin-top: 30px;
+            text-align: center;
+        }
+
+        .move-counter {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #f1c40f;
+            margin-bottom: 15px;
+        }
+
+        .message {
+            font-size: 1.2rem;
+            height: 30px;
+            margin-bottom: 20px;
+            font-weight: bold;
+        }
+        .success { color: #2ecc71; }
+        .error { color: #e74c3c; }
+
+        .btn {
+            padding: 10px 25px;
+            font-size: 1rem;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            background-color: #3498db;
+            color: white;
+            transition: background 0.2s;
+            display: none; /* Başlangıçta gizli */
+        }
+        .btn:hover { background-color: #2980b9; }
+
+        /* Elinde çöp varken imleç */
+        body.holding-stick {
+            cursor: grabbing;
+        }
+        
+        /* Seçili olan (elindeki) çöpü görselleştirme */
+        .holding-visual {
+            position: fixed;
+            pointer-events: none;
+            opacity: 0.8;
+            z-index: 1000;
+            display: none;
+            filter: drop-shadow(5px 5px 5px rgba(0,0,0,0.5));
+        }
+
+    </style>
+</head>
+<body>
+
+    <h1>Kibrit Çöpü Bulmacası</h1>
+    <p class="instruction">
+        Aşağıdaki eşitlik yanlıştır: <strong>6 + 4 = 4</strong> <br>
+        Sadece <strong>1 kibrit çöpünün</strong> yerini değiştirerek eşitliği doğru hale getir!
+    </p>
+
+    <div class="game-board" id="board">
+        <!-- Rakam 6 -->
+        <div class="digit" id="d1"></div>
+        
+        <!-- Artı İşareti -->
+        <div class="operator" id="op1">
+            <!-- Yatay sabit, Dikey hareketli (Artıdan eksiye dönüşebilsin diye dikey parça hareketli yapılır genelde ama bu soruda 6'dan 0'a geçiş daha yaygın. Yine de esneklik için dikey parçayı normal stick yapalım) -->
+            <!-- Basitlik için artının yatayı sabit, dikeyi oynanabilir olsun -->
+            <div class="matchstick h-stick" style="top: 66px; width: 40px; left: 10px; cursor: default;"></div> <!-- Sabit Yatay -->
+            <div class="matchstick v-stick stick" id="plus_v" style="top: 40px; height: 60px; left: 26px;" data-type="v" data-group="plus"></div>
+        </div>
+
+        <!-- Rakam 4 -->
+        <div class="digit" id="d2"></div>
+
+        <!-- Eşittir İşareti (Sabit) -->
+        <div class="operator">
+            <div class="matchstick h-stick" style="top: 55px; width: 40px; left: 10px; cursor: default;"></div>
+            <div class="matchstick h-stick" style="top: 75px; width: 40px; left: 10px; cursor: default;"></div>
+        </div>
+
+        <!-- Rakam 4 (Sonuç) -->
+        <div class="digit" id="d3"></div>
+    </div>
+
+    <div class="status-panel">
+        <div class="move-counter">Kalan Hamle: <span id="moves">1</span></div>
+        <div class="message" id="message"></div>
+        <button id="restartBtn" class="btn" onclick="resetGame()">Yeniden Başlat</button>
+    </div>
+
+    <!-- Mouse ile takip eden hayalet çöp -->
+    <div id="ghostStick" class="matchstick holding-visual"></div>
+
+    <script>
+        // Rakamların Segment Haritası (1: Dolu, 0: Boş)
+        // Sıra: Üst, SolÜst, SağÜst, Orta, SolAlt, SağAlt, Alt
+        const digitMap = {
+            0: [1, 1, 1, 0, 1, 1, 1],
+            1: [0, 0, 1, 0, 0, 1, 0],
+            2: [1, 0, 1, 1, 1, 0, 1],
+            3: [1, 0, 1, 1, 0, 1, 1],
+            4: [0, 1, 1, 1, 0, 1, 0],
+            5: [1, 1, 0, 1, 0, 1, 1],
+            6: [1, 1, 0, 1, 1, 1, 1],
+            7: [1, 0, 1, 0, 0, 1, 0],
+            8: [1, 1, 1, 1, 1, 1, 1],
+            9: [1, 1, 1, 1, 0, 1, 1],
+            // Alternatif 9 (4'ün üstüne çizgi çekilmiş hali - 7 segment mantığında alt çizgi olmadan)
+            // Normal 9: [1, 1, 1, 1, 0, 1, 1]
+            // "4" şablonu: [0, 1, 1, 1, 0, 1, 0]. Üst eklenince: [1, 1, 1, 1, 0, 1, 0]
+            '9_alt': [1, 1, 1, 1, 0, 1, 0] 
+        };
+
+        // Başlangıç Durumu: 6 + 4 = 4
+        // Operatör: + (plus_v var ise artı, yoksa eksi)
+        const initialState = {
+            d1: 6,
+            d2: 4,
+            d3: 4,
+            plus: 1 // 1: Artı, 0: Eksi
+        };
+
+        let currentState = JSON.parse(JSON.stringify(initialState));
+        let hand = null; // Elimizde çöp var mı?
+        let movesLeft = 1;
+        let isGameOver = false;
+
+        const board = document.getElementById('board');
+        const ghost = document.getElementById('ghostStick');
+        
+        // CSS Sınıfları
+        const posClasses = ['pos-0', 'pos-1', 'pos-2', 'pos-3', 'pos-4', 'pos-5', 'pos-6'];
+        const typeClasses = ['h-stick', 'v-stick', 'v-stick', 'h-stick', 'v-stick', 'v-stick', 'h-stick'];
+
+        // Oyunu Başlat
+        function initGame() {
+            renderDigit('d1', currentState.d1);
+            renderDigit('d2', currentState.d2);
+            renderDigit('d3', currentState.d3);
+            setupPlusSign();
+            updateUI();
+        }
+
+        // Bir rakamı ekrana çizme
+        function renderDigit(elementId, value) {
+            const container = document.getElementById(elementId);
+            container.innerHTML = ''; // Temizle
+            
+            const segments = digitMap[value] || [0,0,0,0,0,0,0]; // Değer yoksa boş
+            
+            // 7 Segmentin hepsini oluştur (Dolu veya Boş)
+            for (let i = 0; i < 7; i++) {
+                const el = document.createElement('div');
+                // Ortak sınıflar
+                el.className = `matchstick ${typeClasses[i]} ${posClasses[i]}`;
+                el.dataset.digit = elementId;
+                el.dataset.index = i;
+
+                if (segments[i] === 1) {
+                    // Dolu Çöp
+                    el.classList.add('stick');
+                    el.onclick = () => handleStickClick(elementId, i, 'digit');
+                } else {
+                    // Boş Gölge (Placeholder)
+                    el.classList.add('placeholder');
+                    el.onclick = () => handleSlotClick(elementId, i, 'digit');
+                }
+                container.appendChild(el);
+            }
+        }
+
+        function setupPlusSign() {
+            const plusStick = document.getElementById('plus_v');
+            // Eğer state 1 ise dolu, 0 ise boş
+            plusStick.className = 'matchstick v-stick';
+            plusStick.style.top = '40px'; 
+            plusStick.style.height = '60px'; 
+            plusStick.style.left = '26px';
+
+            if (currentState.plus === 1) {
+                plusStick.classList.add('stick');
+                plusStick.onclick = () => handleStickClick('plus', 0, 'op');
+            } else {
+                plusStick.classList.add('placeholder');
+                plusStick.onclick = () => handleSlotClick('plus', 0, 'op');
+            }
+        }
+
+        // Çöpü Eline Al
+        function handleStickClick(id, index, type) {
+            if (isGameOver || movesLeft <= 0) return;
+            if (hand) return; // Zaten elimizde var
+
+            // State güncelle: Çöpü kaldır
+            if (type === 'digit') {
+                // Rakamdan çöpü silmek için: O anki rakamın segment dizisini bulup o biti 0 yapmalıyız
+                // Ancak burada basitlik için "görsel" olarak kaldırıp "elde" olduğunu tutacağız.
+                // State'i "custom" moda geçirmemiz lazım çünkü 6'dan bir çöp alınca o artık bir sayı değil, "bozuk 6" olur.
+                // Bu yüzden basit bir "currentSegments" yapısı kuralım.
+            }
+            
+            // DOM üzerinden gidelim, daha kolay
+            const el = event.target;
+            el.classList.remove('stick');
+            el.classList.add('placeholder');
+            
+            // Tıklama olayını değiştir (artık buraya koyabiliriz)
+            el.onclick = () => handleSlotClick(id, index, type);
+
+            // Ele al
+            hand = { sourceId: id, sourceIndex: index, type: type, stickClass: typeClasses[index] || 'v-stick' };
+            
+            // Ghost görselini ayarla
+            ghost.className = `matchstick ${hand.stickClass} holding-visual`;
+            ghost.style.display = 'block';
+            document.body.classList.add('holding-stick');
+            
+            updateUI();
+        }
+
+        // Çöpü Yerine Koy
+        function handleSlotClick(id, index, type) {
+            if (isGameOver) return;
+            if (!hand) return; // Elimizde çöp yok
+
+            // Yatay/Dikey kısıtlaması KALDIRILDI.
+            // Kullanıcı nereye koyarsa çöp oranın şeklini alır.
+            // Böylece yatay çöpü dikey yere koyabilirsiniz (döndürmüş sayılırsınız).
+
+            // Çöpü koy
+            const el = event.target;
+            el.classList.remove('placeholder');
+            el.classList.add('stick');
+            el.onclick = () => handleStickClick(id, index, type);
+
+            // Eli boşalt
+            hand = null;
+            ghost.style.display = 'none';
+            document.body.classList.remove('holding-stick');
+            
+            movesLeft--;
+            updateUI();
+            checkWinCondition();
+        }
+
+        // Kazanma Kontrolü
+        function checkWinCondition() {
+            // Ekranda şu an ne var? Onu okuyup sayıya çevirmeliyiz.
+            const val1 = readDigit('d1');
+            const val2 = readDigit('d2');
+            const val3 = readDigit('d3');
+            
+            // Artı mı eksi mi?
+            const plusEl = document.getElementById('plus_v');
+            const isPlus = plusEl.classList.contains('stick'); // V stick varsa artıdır
+            const op = isPlus ? 1 : -1;
+
+            if (val1 === -1 || val2 === -1 || val3 === -1) {
+                // Geçersiz sayılar (bozuk şekiller)
+                if (movesLeft === 0) showResult(false, "Geçersiz sayı oluştu!");
+                return;
+            }
+
+            // Matematiksel kontrol
+            // Eşitlik: val1 (op) val2 = val3
+            let result = false;
+            if (isPlus) {
+                if (val1 + val2 === val3) result = true;
+            } else {
+                if (val1 - val2 === val3) result = true;
+            }
+
+            if (result) {
+                showResult(true, "Tebrikler! Doğru cevaplardan birini buldunuz!");
+            } else if (movesLeft === 0) {
+                showResult(false, "Yanlış eşitlik. Tekrar dene.");
+            }
+        }
+
+        // DOM'dan rakam okuma
+        function readDigit(elementId) {
+            const container = document.getElementById(elementId);
+            const children = container.children;
+            let currentSegments = [];
+            
+            for(let i=0; i<7; i++) {
+                if (children[i].classList.contains('stick')) {
+                    currentSegments.push(1);
+                } else {
+                    currentSegments.push(0);
+                }
+            }
+
+            // Bu segment dizisi hangi rakama ait?
+            for (let key in digitMap) {
+                if (JSON.stringify(digitMap[key]) === JSON.stringify(currentSegments)) {
+                    // Eğer anahtar '9_alt' gibi bir string ise sayıyı döndür
+                    return key.includes('_') ? parseInt(key.split('_')[0]) : parseInt(key);
+                }
+            }
+            return -1; // Tanımsız şekil
+        }
+
+        function showResult(win, msg) {
+            isGameOver = true;
+            const msgEl = document.getElementById('message');
+            msgEl.innerText = msg;
+            msgEl.className = "message " + (win ? "success" : "error");
+            
+            // Yeniden Başlat butonunu göster
+            document.getElementById('restartBtn').style.display = 'inline-block';
+            
+            // Eğer elinde çöp kaldıysa ve oyun bittiyse ghost'u gizle
+            if (hand) {
+                ghost.style.display = 'none';
+                document.body.classList.remove('holding-stick');
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('moves').innerText = movesLeft;
+        }
+
+        function resetGame() {
+            // Sayfayı yenilemek en temizi ama state sıfırlayalım
+            currentState = JSON.parse(JSON.stringify(initialState));
+            movesLeft = 1;
+            hand = null;
+            isGameOver = false;
+            ghost.style.display = 'none';
+            document.body.classList.remove('holding-stick');
+            document.getElementById('message').innerText = "";
+            document.getElementById('restartBtn').style.display = 'none'; // Butonu gizle
+            initGame();
+        }
+
+        // Mouse takibi
+        document.addEventListener('mousemove', (e) => {
+            if (hand) {
+                ghost.style.left = e.pageX + 10 + 'px';
+                ghost.style.top = e.pageY + 10 + 'px';
+            }
+        });
+
+        // Başlat
+        initGame();
+
+    </script>
+</body>
+</html>
